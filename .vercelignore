@@ -1,4 +1,6 @@
 *
 !public
 !public/**
+!api
+!api/**
 !vercel.json

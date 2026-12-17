@@ -245,15 +245,19 @@ document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{ st.filt=b.datas
 $("hide").onclick = () => { st.hideDone=!st.hideDone; save(); render(); };
 $("q").oninput = render; $("sort").onchange = render;
 render();
-// Live visitor counter (Abacus, free counter API). Each browser is counted once; the number updates live via a stream.
+// Live visitor counter. Website: same-origin /api/visits (Vercel function). Mac dashboard: Abacus directly, read-only.
+// Each browser is counted once; the number refreshes every 5 seconds.
 (() => {
- const API = "https://abacus.jasoncameron.dev", NS = "spyder15-job-hunter", KEY = "visitors", el = $("vc");
+ const el = $("vc"), ABACUS = "https://abacus.jasoncameron.dev", NS = "spyder15-job-hunter/visitors";
  let last = null;
- const show = v => { if (v == null) return; if (last !== null && v !== last) { el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
-   last = v; el.textContent = Number(v).toLocaleString("en-IN"); };
+ const show = v => { if (typeof v !== "number") return; if (last !== null && v !== last) { el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
+   last = v; el.textContent = v.toLocaleString("en-IN"); };
+ const url = hit => SERVED ? `${ABACUS}/get/${NS}` : `/api/visits${hit ? "?hit=1" : ""}`;
+ const get = (hit = false) => fetch(url(hit), { cache: "no-store" }).then(r => r.json()).then(d => { show(d.value); return true; })
+   .catch(() => { if (last === null) el.textContent = "–"; return false; });
  const first = !SERVED && !localStorage.getItem("jhVisited");
- fetch(`${API}/${first ? "hit" : "get"}/${NS}/${KEY}`).then(r => r.json()).then(d => { show(d.value ?? 0); if (first) localStorage.setItem("jhVisited", "1"); }).catch(() => el.textContent = "–");
- try { const es = new EventSource(`${API}/stream/${NS}/${KEY}`); es.onmessage = e => { try { show(JSON.parse(e.data).value); } catch (_) {} }; } catch (_) {}
+ get(first).then(ok => { if (ok && first) localStorage.setItem("jhVisited", "1"); });
+ setInterval(() => { if (!document.hidden) get(); }, 5000);
 })();
 // Inspect band: right-click, F12, DevTools aur view-source shortcuts block (sirf rokta hai, pakki suraksha nahi)
 document.addEventListener("contextmenu", e => e.preventDefault());
