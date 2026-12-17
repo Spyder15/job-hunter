@@ -228,6 +228,14 @@ document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{ st.filt=b.datas
 $("hide").onclick = () => { st.hideDone=!st.hideDone; save(); render(); };
 $("q").oninput = render; $("sort").onchange = render;
 render();
+// Inspect band: right-click, F12, DevTools aur view-source shortcuts block (sirf rokta hai, pakki suraksha nahi)
+document.addEventListener("contextmenu", e => e.preventDefault());
+document.addEventListener("keydown", e => {
+ const k = (e.key || "").toLowerCase(), mod = e.ctrlKey || e.metaKey;
+ if (e.key === "F12" || (mod && (e.shiftKey || e.altKey) && ["i","j","c"].includes(k)) || (mod && ["u","s"].includes(k)) || (e.metaKey && e.altKey && k === "u")) {
+   e.preventDefault(); e.stopPropagation(); toast("Inspect band hai 🙂");
+ }
+}, true);
 </script></body></html>"""
 
 upd = now.strftime("%d %b %I:%M %p IST")
