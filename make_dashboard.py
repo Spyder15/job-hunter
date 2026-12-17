@@ -57,7 +57,7 @@ for r in list(ws.iter_rows(min_row=2, values_only=True))[:40]:
 
 data = json.dumps(jobs, ensure_ascii=False).replace("</", "<\\/")
 
-LOGO = """<svg viewBox="0 0 64 64" width="__S__" height="__S__" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#lg)"/><rect x="14" y="22" width="36" height="26" rx="5" fill="#fff"/><path d="M25 22v-4a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v4" fill="none" stroke="#fff" stroke-width="4"/><path d="M34 26l-7 11h6l-3 8 9-12h-6l3-7z" fill="#7c3aed"/></svg>"""
+LOGO = (H / "assets" / "logo.svg").read_text().replace('width="256" height="256"', 'width="__S__" height="__S__"', 1)
 
 page = r"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -231,7 +231,8 @@ render();
 </script></body></html>"""
 
 upd = now.strftime("%d %b %I:%M %p IST")
-fav = LOGO.replace("__S__", "64").replace("#", "%23").replace('"', "'")
+from urllib.parse import quote
+fav = quote(re.sub(r"<!--.*?-->|\n\s*", "", LOGO.replace("__S__", "64")))
 page = page.replace("__LOGO32__", LOGO.replace("__S__", "30")).replace("__FAVICON__", fav).replace("__UPD__", upd)
 MAC_NOTE = "⚡ Auto-fill form bhar deta hai. Har field check kar, Submit tu khud daba, phir yahan ✓ Submit kar diya daba."
 WEB_NOTE = "⚡ Auto-fill sirf Mac pe (start.command) chalta hai. Yahan Open ↗ se apply kar, phir ✓ Submit kar diya daba."
@@ -246,6 +247,4 @@ for k in ('"Priyanshu Mundra"', '"mundrapriyanshu15@gmail.com"', '"+91-921137077
     web = web.replace(k, '""', 1)
 (H / "public").mkdir(exist_ok=True)
 (H / "public" / "index.html").write_text(web)
-(H / "assets").mkdir(exist_ok=True)
-(H / "assets" / "logo.svg").write_text(LOGO.replace("__S__", "256"))
 print(len(jobs), "jobs,", sum(1 for j in jobs if j["letter"]), "with cover letters")
