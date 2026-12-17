@@ -149,7 +149,11 @@ def jsearch():
             d = r.json() if r.ok else {}
         except Exception:
             d = {}
-        for j in d.get("data") or []:
+        items = d.get("data") or []
+        if isinstance(items, dict):  # v5 wraps results: {"data": {"jobs": [...], "cursor": ...}}
+            items = items.get("jobs") or items.get("items") or items.get("results") or []
+        if not items and d: print(f"jsearch: no results for '{q}': {str(d)[:200]}")
+        for j in items:
             loc = ", ".join(filter(None, [j.get("job_city"), j.get("job_state"), "India" if j.get("job_country") == "IN" else j.get("job_country")]))
             if j.get("job_is_remote"): loc += " Remote"
             out.append(dict(company=j.get("employer_name") or "", title=j.get("job_title") or "", location=loc.strip() or "India",
