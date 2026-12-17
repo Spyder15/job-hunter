@@ -113,9 +113,20 @@ def parse_html(html):
             parts = re.split(r"\s+[·•|]\s+", after[0])
             company = parts[0]
             location = parts[1] if len(parts) > 1 else (after[1] if len(after) > 1 else "")
+        if re.search(r"[{};]|@media", company): company = ""
         j.update(company=company[:60], location=location[:60])
-        out.append(j)
+        out.append(tidy(j))
     return out
+
+def tidy(j):
+    """Glassdoor packs 'Company 3.7 ★ Title City ₹5L - ₹10L' into one link text."""
+    m = re.match(r"(.+?)\s+\d\.\d\s*★\s*(.+)", j["title"])
+    if m:
+        j["company"], rest = m.group(1).strip(), m.group(2)
+        j["title"] = re.split(r"\s+₹", rest)[0].strip()
+    j["title"] = re.split(r"\s+₹", j["title"])[0].strip()
+    if re.search(r"[{};]|@media", j.get("company", "")): j["company"] = ""
+    return j
 
 def body_html(msg):
     html, text = None, None
