@@ -146,9 +146,10 @@ def jsearch():
             r = requests.get("https://jsearch.p.rapidapi.com/search", timeout=30,
                              headers={"X-RapidAPI-Key": key, "X-RapidAPI-Host": "jsearch.p.rapidapi.com"},
                              params={"query": q, "page": 1, "num_pages": 1, "date_posted": "3days", "country": "in"})
+            if not r.ok: print(f"jsearch: HTTP {r.status_code} for '{q}': {r.text[:300]}")
             d = r.json() if r.ok else {}
-        except Exception:
-            d = {}
+        except Exception as e:
+            print(f"jsearch: {e}"); d = {}
         items = d.get("data") or []
         if isinstance(items, dict):  # v5 wraps results: {"data": {"jobs": [...], "cursor": ...}}
             items = items.get("jobs") or items.get("items") or items.get("results") or []
