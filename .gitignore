@@ -1,0 +1,6 @@
+.browser-profile/
+__pycache__/
+*.log
+.DS_Store
+.vercel
+.tmp/
