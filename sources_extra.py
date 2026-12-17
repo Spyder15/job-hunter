@@ -143,7 +143,7 @@ def jsearch():
     out = []
     hdr = {"X-RapidAPI-Key": key, "X-RapidAPI-Host": "jsearch.p.rapidapi.com"}
     path = None
-    for cand in ("/search", "/v5/search", "/job-search", "/search-jobs", "/v2/search", "/jobs/search", "/v5/job-search"):
+    for cand in ("/search-v2", "/search", "/v5/search", "/job-search", "/search-jobs", "/v2/search", "/jobs/search", "/v5/job-search"):
         try:
             rr = requests.get("https://jsearch.p.rapidapi.com" + cand, headers=hdr, timeout=30,
                               params={"query": JSEARCH_QUERIES[0], "country": "in", "date_posted": "3days"})
@@ -156,7 +156,7 @@ def jsearch():
     for q in JSEARCH_QUERIES:
         try:
             r = requests.get("https://jsearch.p.rapidapi.com" + path, timeout=30, headers=hdr,
-                             params={"query": q, "page": 1, "num_pages": 1, "date_posted": "3days", "country": "in"})
+                             params={"query": q, "num_pages": 1, "date_posted": "3days", "country": "in"})
             if not r.ok: print(f"jsearch: HTTP {r.status_code} for '{q}': {r.text[:300]}")
             d = r.json() if r.ok else {}
         except Exception as e:
