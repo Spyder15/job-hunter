@@ -61,7 +61,19 @@ LOGO = (H / "assets" / "logo.svg").read_text().replace('width="256" height="256"
 
 page = r"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Job Hunter · Apply Dashboard</title>
+<title>Job Hunter · The AI agent that job-hunts while you sleep</title>
+<meta name="description" content="18,000 jobs scanned every morning, scored to your resume, one-click auto-fill. The AI does the grunt work, you hit Submit.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Job Hunter">
+<meta property="og:url" content="https://job-hunter-kappa-lyart.vercel.app/">
+<meta property="og:title" content="Job Hunter · The AI agent that job-hunts while you sleep">
+<meta property="og:description" content="18,000 jobs scanned every morning, scored to your resume, one-click auto-fill. The AI does the grunt work, you hit Submit.">
+<meta property="og:image" content="https://job-hunter-kappa-lyart.vercel.app/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="627">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Job Hunter · The AI agent that job-hunts while you sleep">
+<meta name="twitter:image" content="https://job-hunter-kappa-lyart.vercel.app/og.png">
+<link rel="apple-touch-icon" href="/logo.png">
 <link rel="icon" href="data:image/svg+xml,__FAVICON__">
 <style>
 :root{--bg:#f6f7fb;--card:#fff;--ink:#0f172a;--mute:#64748b;--line:#e5e7eb;--soft:#f1f5f9;--brand:#6366f1;--brand2:#a855f7;
