@@ -1,107 +1,251 @@
 #!/usr/bin/env python3
-"""Builds apply.html: a local apply dashboard from jobs.xlsx, alerts.json and cover_letters.md."""
-import json, re, html
+"""Builds the apply dashboard from jobs.xlsx, alerts.json and cover_letters.md.
+
+  apply.html          Mac version (served by autofill_server.py, has ⚡ Auto-fill)
+  public/index.html   website version for Vercel (no phone/email prefilled, no Gmail address in links)
+"""
+import json, re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from openpyxl import load_workbook
-H = Path(__file__).parent
 
-# cover letters keyed by link
-letters = {}
-for block in (H / "cover_letters.md").read_text().split("\n---\n"):
-    m = re.search(r"^## \d+\. (.+?)\n(https?://\S+)\n\n(.*)", block.strip(), re.S)
-    if m:
-        head = m.group(1)
-        fit = "⭐ Top 10 · stretch" if "⚠️" in head else "⭐ Top 10 · strong fit"
-        head = re.sub(r"\s*(✅|⚠️.*)$", "", head)
-        letters[m.group(2)] = (head, m.group(3).strip(), fit)
+H = Path(__file__).parent
+IST = timezone(timedelta(hours=5, minutes=30))
+now = datetime.now(IST)
+today = now.strftime("%Y-%m-%d")
+recent = (now - timedelta(days=2)).strftime("%Y-%m-%d")
+
+def split_head(head):
+    """'MongoDB: Software Engineer 3 (Gurugram)' -> company, role, location"""
+    m = re.match(r"^(.+?):\s*(.+?)(?:\s*\(([^()]*)\))?$", head.strip())
+    return (m.group(1), m.group(2), m.group(3) or "") if m else ("", head, "")
 
 jobs = []
-for link, (head, body, fit) in letters.items():
-    jobs.append(dict(title=head, link=link, fit=fit, via="Company site", letter=body))
-for a in sorted(json.loads((H / "alerts.json").read_text()), key=lambda a: a.get("date", ""), reverse=True):
-    if a["fit"] in ("High", "Medium"):
-        jobs.append(dict(title=f'{a["company"]}: {a["title"]} ({a["location"] or "?"})', link=a["link"],
-                         fit=a["fit"], via=a["via"], letter="", note=a.get("note", "")))
+# 1) Top 10 with cover letters
+blocks = [b for b in (H / "cover_letters.md").read_text().split("\n---\n")]
+for i, block in enumerate(blocks):
+    m = re.search(r"^## \d+\. (.+?)\n(https?://\S+)\n\n(.*)", block.strip(), re.S)
+    if not m: continue
+    head = m.group(1)
+    stretch = "⚠️" in head
+    company, role, loc = split_head(re.sub(r"\s*(✅|⚠️.*)$", "", head))
+    jobs.append(dict(company=company, role=role, loc=loc, link=m.group(2), kind="top",
+                     fit="Stretch" if stretch else "Strong fit", level="mid" if stretch else "high",
+                     source="Company site", date="", new=False, letter=m.group(3).strip(), note="", rank=1000 - i))
+
+# 2) Email alerts (LinkedIn, Naukri, Foundit, Glassdoor ...)
+for a in json.loads((H / "alerts.json").read_text()):
+    if a["fit"] not in ("High", "Medium"): continue
+    d = a.get("date", "")
+    jobs.append(dict(company=a.get("company") or "", role=a["title"], loc=a.get("location") or "", link=a["link"],
+                     kind="alert", fit=a["fit"] + " fit", level="high" if a["fit"] == "High" else "mid",
+                     source=a["via"].replace(" alert", "").replace(" email", " (email)").replace(" invite", " invite"),
+                     date=d, new=d >= recent, letter="", note=a.get("note", ""),
+                     rank=(550 if a["fit"] == "High" else 380) + (5 if d >= recent else 0)))
+
+# 3) Company boards (scored in hunt.py), top 40 still "To apply"
 ws = load_workbook(H / "jobs.xlsx")["Jobs"]
 seen = {j["link"] for j in jobs}
 for r in list(ws.iter_rows(min_row=2, values_only=True))[:40]:
-    if r[7] not in seen and r[8] == "To apply":
-        jobs.append(dict(title=f"{r[1]}: {r[2]} ({r[3]})", link=r[7], fit=f"Score {r[0]}", via=r[5], letter=""))
+    if r[7] in seen or r[8] != "To apply": continue
+    score = int(r[0] or 0)
+    first = str(r[10] or "")[:10]
+    jobs.append(dict(company=str(r[1]), role=str(r[2]), loc=str(r[3] or ""), link=r[7], kind="board",
+                     fit=f"Match {score}", level="high" if score >= 40 else "mid" if score >= 25 else "low",
+                     source=str(r[5]), date=str(r[4] or "")[:10], new=first == today, letter="", note="",
+                     rank=300 + min(score, 99) * 3))
 
-data = json.dumps(jobs)
-page = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>Apply Dashboard</title>
+data = json.dumps(jobs, ensure_ascii=False).replace("</", "<\\/")
+
+LOGO = """<svg viewBox="0 0 64 64" width="__S__" height="__S__" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#lg)"/><rect x="14" y="22" width="36" height="26" rx="5" fill="#fff"/><path d="M25 22v-4a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v4" fill="none" stroke="#fff" stroke-width="4"/><path d="M34 26l-7 11h6l-3 8 9-12h-6l3-7z" fill="#7c3aed"/></svg>"""
+
+page = r"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Job Hunter · Apply Dashboard</title>
+<link rel="icon" href="data:image/svg+xml,__FAVICON__">
 <style>
-body{font:14px/1.5 -apple-system,system-ui,sans-serif;margin:0;background:#f5f6f8;color:#1d1f23}
-header{background:#1F4E78;color:#fff;padding:16px 24px;position:sticky;top:0;z-index:2;display:flex;gap:24px;align-items:center}
-header h1{font-size:18px;margin:0}#count{opacity:.85}
-main{display:grid;grid-template-columns:340px 1fr;gap:20px;padding:20px 24px;max-width:1400px;margin:auto}
-.card{background:#fff;border-radius:10px;padding:16px;box-shadow:0 1px 3px #0001;margin-bottom:12px}
-.card h3{margin:0 0 6px;font-size:15px}.meta{color:#666;font-size:12px;margin-bottom:10px}
-.done{opacity:.45}.done h3{text-decoration:line-through}
-button,a.btn{font:inherit;font-size:13px;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;text-decoration:none;display:inline-block;margin:2px 4px 2px 0}
-.primary{background:#1F4E78;color:#fff}.ghost{background:#e8edf3;color:#1F4E78}.ok{background:#2e7d32;color:#fff}
-aside .card{position:sticky;top:76px}label{display:block;font-size:12px;color:#555;margin-top:8px}
-input{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #ccd;border-radius:6px;font:inherit}
-.row{display:flex;align-items:center;gap:6px}.row input{flex:1}.row button{padding:6px 8px}
-details{margin-top:8px}pre{white-space:pre-wrap;font:13px/1.55 inherit;background:#fafbfc;border:1px solid #eee;padding:10px;border-radius:6px}
-.tag{font-size:11px;padding:2px 8px;border-radius:10px;background:#eef;color:#335;margin-left:6px}
-.toast{position:fixed;bottom:20px;right:20px;background:#222;color:#fff;padding:8px 14px;border-radius:6px;display:none}
+:root{--bg:#f6f7fb;--card:#fff;--ink:#0f172a;--mute:#64748b;--line:#e5e7eb;--soft:#f1f5f9;--brand:#6366f1;--brand2:#a855f7;
+ --good:#059669;--goodbg:#d1fae5;--mid:#b45309;--midbg:#fef3c7;--low:#475569;--lowbg:#e2e8f0;--shadow:0 1px 2px rgba(15,23,42,.06),0 4px 16px rgba(15,23,42,.05)}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1020;--card:#121a2e;--ink:#e2e8f0;--mute:#94a3b8;--line:#1e293b;--soft:#1a2440;
+ --goodbg:#064e3b;--good:#6ee7b7;--midbg:#4a3410;--mid:#fcd34d;--lowbg:#1e293b;--low:#cbd5e1;--shadow:none}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 Inter,-apple-system,system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+a{color:inherit}
+.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.bar{max-width:1280px;margin:auto;padding:12px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:-.01em}
+.chip{font-size:12px;color:var(--mute);background:var(--soft);border:1px solid var(--line);padding:3px 10px;border-radius:999px}
+.sp{flex:1}
+.btn{font:inherit;font-size:13px;font-weight:600;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:7px 12px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:var(--brand)}
+.btn.pri{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;border:0}
+.btn.ok{background:var(--goodbg);color:var(--good);border-color:transparent}
+.btn[disabled]{opacity:.6;cursor:wait}
+.wrap{max-width:1280px;margin:auto;padding:20px}
+.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.hero h1{margin:0;font-size:26px;letter-spacing:-.02em}.hero p{margin:4px 0 0;color:var(--mute)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
+.stat b{display:block;font-size:24px;letter-spacing:-.02em}.stat span{color:var(--mute);font-size:12px}
+.prog{height:6px;background:var(--soft);border-radius:9px;margin-top:8px;overflow:hidden}.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand2))}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.search{flex:1;min-width:220px;position:relative}.search input{width:100%;padding:9px 12px 9px 34px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+.search:before{content:"⌕";position:absolute;left:12px;top:6px;font-size:18px;color:var(--mute)}
+.f{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 12px;border-radius:999px;cursor:pointer}
+.f.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+select.f{padding-right:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px;transition:transform .12s,border-color .12s}
+.card:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--brand) 40%,var(--line))}
+.card.done{opacity:.5}.card.done .role{text-decoration:line-through}
+.head{display:flex;gap:12px;align-items:flex-start}
+.av{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:700;flex:none}
+.role{font-weight:650;font-size:15px;line-height:1.3}.sub{color:var(--mute);font-size:13px;margin-top:2px}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.p{font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--soft);color:var(--mute)}
+.p.high{background:var(--goodbg);color:var(--good)}.p.mid{background:var(--midbg);color:var(--mid)}.p.low{background:var(--lowbg);color:var(--low)}
+.p.new{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff}.p.top{background:#ede9fe;color:#6d28d9}
+@media (prefers-color-scheme:dark){.p.top{background:#2e1065;color:#c4b5fd}}
+.note{font-size:12.5px;color:var(--mute)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+.empty{text-align:center;color:var(--mute);padding:60px 0}
+.drawer{position:fixed;inset:0;display:none;z-index:9}.drawer.open{display:block}
+.drawer .bg{position:absolute;inset:0;background:rgba(2,6,23,.45)}
+.panel{position:absolute;right:0;top:0;bottom:0;width:min(460px,100%);background:var(--card);padding:20px;overflow:auto;box-shadow:-10px 0 30px rgba(0,0,0,.15)}
+.panel h2{margin:0 0 4px;font-size:18px}.panel .x{float:right}
+label{display:block;font-size:12px;color:var(--mute);margin:12px 0 4px}
+.row{display:flex;gap:6px}.row input,textarea{flex:1;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+pre{white-space:pre-wrap;font:13.5px/1.6 inherit;background:var(--bg);border:1px solid var(--line);padding:14px;border-radius:12px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:10px;display:none;z-index:10;font-weight:600}
+.banner{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px 14px;color:var(--mute);font-size:13px;margin-bottom:16px}
+@media (max-width:720px){.search{flex-basis:100%}.f{padding:6px 10px}.stats{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}.hero h1{font-size:21px}}
 </style></head><body>
-<header><h1>Apply Dashboard</h1><span style="opacity:.8;font-size:12px">Updated __UPD__</span><span id="count"></span><span style="opacity:.8;font-size:12px">⚡ Auto-fill form bhar deta hai, Submit tu khud dabata hai. Submit ke baad yahan mark kar.</span></header>
-<main><aside><div class="card"><h3>Meri details (form mein copy-paste)</h3>
-<div class="meta">Ek baar bhar de. Yeh sirf isi browser mein save hoti hain.</div><div id="fields"></div></div></aside>
-<section id="list"></section></main><div class="toast" id="t">Copied ✓</div>
+<div class="top"><div class="bar">
+ <div class="brand">__LOGO32__ Job Hunter</div>
+ <span class="chip">Updated __UPD__</span>
+ <span class="sp"></span>
+ <button class="btn" id="openProfile">👤 Meri details</button>
+</div></div>
+<div class="wrap">
+ <div class="hero"><div><h1>Aaj ki jobs</h1><p>Full Stack / AI Engineer · India + Remote · roz 9 baje apne aap update</p></div></div>
+ <div class="stats">
+  <div class="stat"><b id="sTotal">0</b><span>Total jobs</span></div>
+  <div class="stat"><b id="sNew">0</b><span>Nayi (2 din)</span></div>
+  <div class="stat"><b id="sHigh">0</b><span>Strong / High fit</span></div>
+  <div class="stat"><b id="sDone">0</b><span>Submit kar diye</span><div class="prog"><i id="sProg" style="width:0"></i></div></div>
+ </div>
+ <div class="banner">__AFNOTE__</div>
+ <div class="tools">
+  <div class="search"><input id="q" placeholder="Company, role ya city dhundh…"></div>
+  <button class="f" data-f="all">Sab</button>
+  <button class="f" data-f="top">⭐ Top 10</button>
+  <button class="f" data-f="board">🏢 Company sites</button>
+  <button class="f" data-f="alert">✉️ Email alerts</button>
+  <button class="f" data-f="new">✨ Nayi</button>
+  <select class="f" id="sort"><option value="best">Best match</option><option value="new">Newest</option><option value="co">Company A-Z</option></select>
+  <button class="f" id="hide">Submitted chhupao</button>
+ </div>
+ <div class="grid" id="list"></div>
+</div>
+<div class="drawer" id="profile"><div class="bg"></div><div class="panel">
+ <button class="btn x" data-close>✕</button><h2>Meri details</h2>
+ <div class="note">Ek baar bhar de. Sirf isi browser mein save hoti hain. Auto-fill inhi se form bharta hai.</div>
+ <div id="fields"></div></div></div>
+<div class="drawer" id="letter"><div class="bg"></div><div class="panel">
+ <button class="btn x" data-close>✕</button><h2 id="lTitle">Cover letter</h2><div class="note" id="lSub"></div>
+ <p><button class="btn pri" id="lCopy">Copy cover letter</button></p><pre id="lBody"></pre></div></div>
+<div class="toast" id="t">Copied ✓</div>
 <script>
 const JOBS = __DATA__;
 const F = [["Full name","Priyanshu Mundra"],["Email","mundrapriyanshu15@gmail.com"],["Phone","+91-9211370774"],
  ["LinkedIn URL",""],["GitHub / Portfolio",""],["Current location",""],["Current company","Montmaxreality"],["Total experience","4+ years"],
  ["Current CTC (LPA)",""],["Expected CTC (LPA)",""],["Notice period",""],["Willing to relocate","Yes"],
  ["Why this company (1 line)","I build production LLM, RAG and agent features end to end, and this role is that work at a bigger scale."]];
-const st = JSON.parse(localStorage.getItem("applyState")||"{}"); st.f ||= {}; st.done ||= {};
+const $ = id => document.getElementById(id);
+const st = JSON.parse(localStorage.getItem("applyState")||"{}"); st.f ||= {}; st.done ||= {}; st.filt ||= "all";
 const save = () => localStorage.setItem("applyState", JSON.stringify(st));
-const toast = () => { const t=document.getElementById("t"); t.style.display="block"; setTimeout(()=>t.style.display="none",900); };
-const copy = s => navigator.clipboard.writeText(s).then(toast);
-document.getElementById("fields").innerHTML = F.map(([k,d],i)=>`<label>${k}</label><div class="row">
- <input data-k="${k}" value="${(st.f[k]??d).replace(/"/g,'&quot;')}"><button class="ghost" data-c="${i}">Copy</button></div>`).join("");
-document.querySelectorAll("#fields input").forEach(el=>el.oninput=()=>{st.f[el.dataset.k]=el.value;save();});
-document.querySelectorAll("#fields button").forEach(b=>b.onclick=()=>copy(b.previousElementSibling.value));
+const toast = (m="Copied ✓") => { const t=$("t"); t.textContent=m; t.style.display="block"; setTimeout(()=>t.style.display="none",1100); };
+const copy = s => navigator.clipboard.writeText(s).then(()=>toast());
+const esc = s => String(s??"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const TOKEN="__AF_TOKEN__", SERVED=/^(127\.0\.0\.1|localhost)$/.test(location.hostname);
 const AF = u => SERVED && /greenhouse\.io|gh_jid=|lever\.co|ashbyhq\.com/.test(u);
+const hue = s => [...(s||"?")].reduce((h,c)=>(h*31+c.charCodeAt(0))%360,7);
+
+// profile drawer
+$("fields").innerHTML = F.map(([k,d],i)=>`<label>${k}</label><div class="row">${k.startsWith("Why")?`<textarea rows="3" data-k="${k}">${esc(st.f[k]??d)}</textarea>`:`<input data-k="${k}" value="${esc(st.f[k]??d)}">`}<button class="btn" data-c="${i}">Copy</button></div>`).join("");
+document.querySelectorAll("#fields [data-k]").forEach(el=>el.oninput=()=>{st.f[el.dataset.k]=el.value;save();});
+document.querySelectorAll("#fields [data-c]").forEach(b=>b.onclick=()=>copy(b.previousElementSibling.value));
+const open = id => $(id).classList.add("open"), close = () => document.querySelectorAll(".drawer").forEach(d=>d.classList.remove("open"));
+$("openProfile").onclick = () => open("profile");
+document.querySelectorAll("[data-close],.drawer .bg").forEach(e=>e.onclick=close);
+document.addEventListener("keydown", e => { if (e.key==="Escape") close(); });
+
 async function autofill(i, b){
  const j=JOBS[i], profile={}; F.forEach(([k,d])=>profile[k]=st.f[k]??d);
  b.disabled=true; b.textContent="⏳ Form khul raha hai…";
  try{ const r=await (await fetch("/fill",{method:"POST",headers:{"Content-Type":"application/json"},
        body:JSON.stringify({token:TOKEN,url:j.link,profile,letter:j.letter||""})})).json();
-   b.textContent = r.ok ? `✓ ${r.filled.length} fields bhare` + (r.todo.length?`, ${r.todo.length} tu bhar`:"") + ". Browser mein check karke Submit kar" : "✗ "+(r.error||"error");
- }catch(e){ b.textContent="✗ Server band hai"; }
+   b.textContent = r.ok ? `✓ ${r.filled.length} bhare` + (r.todo.length?`, ${r.todo.length} tu bhar`:"") + " · check karke Submit kar" : "✗ "+(r.error||"error");
+ }catch(e){ b.textContent="✗ Server band hai (start.command chala)"; }
  b.disabled=false;
 }
-function render(){
- const L=document.getElementById("list"); let n=0;
- L.innerHTML = JOBS.map((j,i)=>{ const d=st.done[j.link]; if(d) n++;
-  return `<div class="card ${d?'done':''}"><h3>${j.title}<span class="tag">${j.fit}</span></h3>
-  <div class="meta">${j.via}${j.note? " · "+j.note:""}</div>
-  ${AF(j.link)?`<button class="primary" data-a="${i}">⚡ Auto-fill form</button>`:""}
-  <a class="btn ${AF(j.link)?'ghost':'primary'}" href="${j.link}" target="_blank">Open ↗</a>
-  ${j.letter?`<button class="ghost" data-l="${i}">Copy cover letter</button>`:""}
-  <button class="${d?'ghost':'ok'}" data-d="${i}">${d?'Undo (abhi apply nahi kiya)':'Maine site pe submit kar diya'}</button>
-  ${j.letter?`<details><summary>Cover letter dekh</summary><pre>${j.letter.replace(/</g,'&lt;')}</pre></details>`:""}</div>`}).join("");
- document.getElementById("count").textContent = `${n} / ${JOBS.length} submitted (tere mark kiye hue)`;
- L.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>autofill(b.dataset.a,b));
- L.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>copy(JOBS[b.dataset.l].letter));
- L.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const k=JOBS[b.dataset.d].link; st.done[k]?delete st.done[k]:st.done[k]=new Date().toISOString().slice(0,10); save(); render();});
+
+function visible(){
+ const q = $("q").value.trim().toLowerCase();
+ let L = JOBS.map((j,i)=>({...j,i})).filter(j =>
+   (st.filt==="all" || (st.filt==="new" ? j.new : j.kind===st.filt)) &&
+   (!st.hideDone || !st.done[j.link]) &&
+   (!q || `${j.company} ${j.role} ${j.loc} ${j.source}`.toLowerCase().includes(q)));
+ const s = $("sort").value;
+ L.sort(s==="new" ? (a,b)=>(b.date||"").localeCompare(a.date||"")||b.rank-a.rank : s==="co" ? (a,b)=>a.company.localeCompare(b.company) : (a,b)=>b.rank-a.rank);
+ return L;
 }
+function render(){
+ const done = JOBS.filter(j=>st.done[j.link]).length;
+ $("sTotal").textContent = JOBS.length; $("sNew").textContent = JOBS.filter(j=>j.new).length;
+ $("sHigh").textContent = JOBS.filter(j=>j.level==="high").length; $("sDone").textContent = done;
+ $("sProg").style.width = (JOBS.length? done/JOBS.length*100 : 0) + "%";
+ document.querySelectorAll("[data-f]").forEach(b=>b.classList.toggle("on", b.dataset.f===st.filt));
+ $("hide").classList.toggle("on", !!st.hideDone);
+ const L = visible();
+ $("list").innerHTML = L.length ? L.map(j => { const d = st.done[j.link], h = hue(j.company);
+  return `<div class="card ${d?"done":""}">
+   <div class="head"><div class="av" style="background:hsl(${h} 60% 48%)">${esc((j.company||"?").trim()[0]||"?").toUpperCase()}</div>
+    <div><div class="role">${esc(j.role)}</div><div class="sub">${esc(j.company||"Company email mein")}${j.loc?" · "+esc(j.loc):""}</div></div></div>
+   <div class="pills">${j.kind==="top"?`<span class="p top">⭐ Top 10</span>`:""}<span class="p ${j.level}">${esc(j.fit)}</span>
+    <span class="p">${esc(j.source)}</span>${j.new?`<span class="p new">NEW</span>`:""}${j.date?`<span class="p">${esc(j.date)}</span>`:""}${d?`<span class="p high">✓ Submitted ${esc(d)}</span>`:""}</div>
+   ${j.note?`<div class="note">${esc(j.note)}</div>`:""}
+   <div class="acts">${AF(j.link)?`<button class="btn pri" data-a="${j.i}">⚡ Auto-fill</button>`:""}
+    <a class="btn ${AF(j.link)?"":"pri"}" href="${esc(j.link)}" target="_blank" rel="noopener">Open ↗</a>
+    ${j.letter?`<button class="btn" data-l="${j.i}">📄 Cover letter</button>`:""}
+    <button class="btn ${d?"":"ok"}" data-d="${j.i}">${d?"Undo":"✓ Submit kar diya"}</button></div></div>`; }).join("")
+  : `<div class="empty">Koi job nahi mili. Filter ya search badal ke dekh.</div>`;
+ document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>autofill(b.dataset.a,b));
+ document.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{ const j=JOBS[b.dataset.l]; $("lTitle").textContent=j.role; $("lSub").textContent=j.company+(j.loc?" · "+j.loc:"");
+   $("lBody").textContent=j.letter; $("lCopy").onclick=()=>copy(j.letter); open("letter"); });
+ document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{ const k=JOBS[b.dataset.d].link; st.done[k]?delete st.done[k]:st.done[k]=new Date().toISOString().slice(0,10); save(); render(); if(st.done[k]) toast("Badhai! Ek aur apply ho gaya 🎉"); });
+}
+document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{ st.filt=b.dataset.f; save(); render(); });
+$("hide").onclick = () => { st.hideDone=!st.hideDone; save(); render(); };
+$("q").oninput = render; $("sort").onchange = render;
 render();
 </script></body></html>"""
-import os
-from datetime import datetime, timedelta, timezone
-upd = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%d %b %I:%M %p IST")
-(H / "apply.html").write_text(page.replace("__DATA__", data).replace("__UPD__", upd))
+
+upd = now.strftime("%d %b %I:%M %p IST")
+fav = LOGO.replace("__S__", "64").replace("#", "%23").replace('"', "'")
+page = page.replace("__LOGO32__", LOGO.replace("__S__", "30")).replace("__FAVICON__", fav).replace("__UPD__", upd)
+MAC_NOTE = "⚡ Auto-fill form bhar deta hai. Har field check kar, Submit tu khud daba, phir yahan ✓ Submit kar diya daba."
+WEB_NOTE = "⚡ Auto-fill sirf Mac pe (start.command) chalta hai. Yahan Open ↗ se apply kar, phir ✓ Submit kar diya daba."
+
+(H / "apply.html").write_text(page.replace("__AFNOTE__", MAC_NOTE).replace("__DATA__", data))
+
 # Public copy for Vercel: no phone/email/company prefilled, no Gmail address in links.
-web = page.replace("__UPD__", upd).replace("__DATA__", re.sub(r" \\u00b7 \+91-9211370774 \\u00b7 mundrapriyanshu15@gmail\.com", "", re.sub(r"authuser=[^#\"]+", "authuser=0", data)))
-for k, v in [('"Priyanshu Mundra"', '""'), ('"mundrapriyanshu15@gmail.com"', '""'), ('"+91-9211370774"', '""'), ('"Montmaxreality"', '""')]:
-    web = web.replace(k, v, 1)
-web = web.replace("⚡ Auto-fill form bhar deta hai", "⚡ Auto-fill sirf Mac pe (start.command) chalta hai; yahan Open ↗ se apply kar")
+web_data = re.sub(r"authuser=[^#\"]+", "authuser=0", data)
+web_data = re.sub(r" · \+91-9211370774 · mundrapriyanshu15@gmail\.com", "", web_data)
+web = page.replace("__AFNOTE__", WEB_NOTE).replace("__DATA__", web_data)
+for k in ('"Priyanshu Mundra"', '"mundrapriyanshu15@gmail.com"', '"+91-9211370774"', '"Montmaxreality"'):
+    web = web.replace(k, '""', 1)
 (H / "public").mkdir(exist_ok=True)
 (H / "public" / "index.html").write_text(web)
+(H / "assets").mkdir(exist_ok=True)
+(H / "assets" / "logo.svg").write_text(LOGO.replace("__S__", "256"))
 print(len(jobs), "jobs,", sum(1 for j in jobs if j["letter"]), "with cover letters")
