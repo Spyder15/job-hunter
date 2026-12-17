@@ -19,6 +19,7 @@ jobs:
         env:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           ADZUNA_KEY: ${{ secrets.ADZUNA_KEY }}
+          JSEARCH_KEY: ${{ secrets.JSEARCH_KEY }}
       - name: Commit updated data (Vercel redeploys on push)
         run: |
           git config user.name "job-hunter-bot"

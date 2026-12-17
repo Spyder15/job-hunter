@@ -71,9 +71,10 @@ Mac pe `start.command` wahi list GitHub se pull karta hai, taaki ⚡ Auto-fill b
 | Himalayas, Remotive, RemoteOK, Jobicy | Public remote-job APIs, din mein ek baar | 1,150 jobs |
 | HN Who is hiring | Hacker News API. Har comment ki pehli line `Company \| Role \| Location` se job nikalta hai | 130 posts |
 | Gmail alerts | LinkedIn, Naukri, Foundit, Glassdoor, Indeed, Wellfound ke alert emails. Tracking links decode karke saaf apply link banata hai | 190 emails (pichle 3 din) |
+| JSearch (Google for Jobs) | Official API (RapidAPI), free plan 200 requests/month. LinkedIn, Naukri, Foundit, Indeed, Glassdoor ki listings | 6 searches × ~10 jobs |
 | Adzuna India | Official API, free key ke saath (abhi set nahi) | — |
 
-Naukri, LinkedIn aur Foundit ki website scrape nahi hoti. Yeh unke rules ke khilaaf hai aur account ban ho sakta hai. Unka data sirf unke alert emails se aata hai.
+Naukri, LinkedIn aur Foundit ki website scrape nahi hoti aur tere account se bot login nahi hota. Yeh unke rules ke khilaaf hai aur account ban ho sakta hai. Unki jobs do jaayaz raaston se aati hain: unke alert emails, aur JSearch API.
 
 ### Filter (`keep()` in `hunt.py`)
 
@@ -134,6 +135,7 @@ Gmail alerts chalu hain, kyunki GitHub secret `GMAIL_APP_PASSWORD` set hai. Adzu
 - [ ] LinkedIn alerts badal: AI Engineer, Full Stack Engineer, Senior Software Engineer, GenAI Engineer. Location India + Remote, frequency daily. Abhi woh Technical Manager, Developer aur co-founder pe hain.
 - [ ] Naukri pe Job Alert aur Recommended Jobs on kar (AI Engineer / Full Stack, 4-6 saal)
 - [ ] Foundit pe same alert bana
+- [ ] JSearch: rapidapi.com pe free account → JSearch API → Subscribe (Basic, free) → apni `X-RapidAPI-Key` copy kar → GitHub secret `JSEARCH_KEY`
 - [ ] (Optional) Adzuna: developer.adzuna.com pe free sign up kar, phir GitHub secret `ADZUNA_KEY` mein `APPID:APPKEY` daal
 
 **GitHub secret kaise daalte hain:** [repo ka secrets page](https://github.com/Spyder15/job-hunter/settings/secrets/actions/new) khol → Name likh → Secret mein value paste kar → Add secret.
@@ -178,7 +180,7 @@ git add -A && git commit -m "update" && git push   # badlav cloud pe bhejo
 ## Rules
 
 - Submit sirf tu dabata hai. Tool kabhi khud application submit nahi karta, aur bina poochhe email nahi bhejta.
-- Naukri, LinkedIn aur Foundit pe bot login ya auto-apply nahi hota, account ban ka risk hai.
+- Naukri, LinkedIn aur Foundit pe bot login, scraping ya auto-apply nahi hota, account ban ka risk hai.
 - techreferrals.in automation mein shaamil nahi hai, kyunki unki terms automated scraping mana karti hain.
 - Website ka link public hai, isliye usme phone, email aur current company nahi hote.
 - Passwords sirf GitHub secrets aur Mac Keychain mein rehte hain.

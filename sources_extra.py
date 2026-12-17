@@ -123,4 +123,40 @@ def adzuna():
             time.sleep(0.5)
     return out
 
-FEEDS = [("Remotive", remotive), ("RemoteOK", remoteok), ("Jobicy", jobicy), ("HN Who is hiring", hn_whoishiring), ("Adzuna India", adzuna)]
+def _jsearch_key():
+    import os
+    if os.environ.get("JSEARCH_KEY"): return os.environ["JSEARCH_KEY"].strip()
+    try:
+        r = subprocess.run(["security", "find-generic-password", "-s", "jobhunter-jsearch", "-w"], capture_output=True, text=True)
+    except FileNotFoundError:
+        return None
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+JSEARCH_QUERIES = ["AI engineer in India", "LLM engineer in India", "GenAI engineer in India",
+                   "full stack engineer AI in India", "senior software engineer python node in India", "AI engineer remote India"]
+
+def jsearch():
+    """Google for Jobs via the JSearch API (RapidAPI): LinkedIn, Naukri, Foundit, Indeed, Glassdoor listings.
+    Free plan = 200 requests/month; 6 queries a day stays under it."""
+    key = _jsearch_key()
+    if not key: return []
+    out = []
+    for q in JSEARCH_QUERIES:
+        try:
+            r = requests.get("https://jsearch.p.rapidapi.com/search", timeout=30,
+                             headers={"X-RapidAPI-Key": key, "X-RapidAPI-Host": "jsearch.p.rapidapi.com"},
+                             params={"query": q, "page": 1, "num_pages": 1, "date_posted": "3days", "country": "in"})
+            d = r.json() if r.ok else {}
+        except Exception:
+            d = {}
+        for j in d.get("data") or []:
+            loc = ", ".join(filter(None, [j.get("job_city"), j.get("job_state"), "India" if j.get("job_country") == "IN" else j.get("job_country")]))
+            if j.get("job_is_remote"): loc += " Remote"
+            out.append(dict(company=j.get("employer_name") or "", title=j.get("job_title") or "", location=loc.strip() or "India",
+                            url=j.get("job_apply_link") or j.get("job_google_link") or "",
+                            posted=(j.get("job_posted_at_datetime_utc") or "")[:10], desc=_clean(j.get("job_description") or ""),
+                            source=f"{j.get('job_publisher') or 'Google Jobs'} (via JSearch)"))
+        time.sleep(1)
+    return out
+
+FEEDS = [("JSearch (LinkedIn/Naukri/Foundit)", jsearch), ("Remotive", remotive), ("RemoteOK", remoteok), ("Jobicy", jobicy), ("HN Who is hiring", hn_whoishiring), ("Adzuna India", adzuna)]

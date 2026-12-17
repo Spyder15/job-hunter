@@ -7,7 +7,7 @@
   ![Python](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)
   ![Platform](https://img.shields.io/badge/platform-Web%20%2B%20macOS-brightgreen)
   ![Companies](https://img.shields.io/badge/companies-213-6366f1)
-  ![Sources](https://img.shields.io/badge/sources-9-a855f7)
+  ![Sources](https://img.shields.io/badge/sources-10-a855f7)
   [![Deployed on Vercel](https://img.shields.io/badge/deployed%20on-Vercel-000?logo=vercel)](https://job-hunter-kappa-lyart.vercel.app)
 
   <p>
@@ -93,6 +93,7 @@ python3 hunt.py
 | Himalayas, Remotive, RemoteOK, Jobicy | Remote jobs jo India se kar sakte hain |
 | HN Who is hiring | Har mahine startups ke founding / engineer roles |
 | Gmail alerts | LinkedIn, Naukri, Foundit, Glassdoor, Indeed, Wellfound ke job alerts |
+| JSearch API *(free key)* | Google for Jobs: LinkedIn, Naukri, Foundit, Indeed, Glassdoor ki listings, roz 6 searches |
 | Adzuna India *(optional)* | India ki job sites ka data, free API key se |
 
 ## Requirements
@@ -111,7 +112,7 @@ python3 hunt.py
 Yeh tool jaan-boojh ke yeh kaam **nahi** karta:
 - Khud application submit nahi karta
 - Bina poochhe email nahi bhejta
-- Naukri, LinkedIn ya Foundit pe bot login ya scraping nahi karta. Unka data sirf unke alert emails se aata hai.
+- Naukri, LinkedIn ya Foundit pe bot login ya scraping nahi karta. Unki jobs do jaayaz raaston se aati hain: unke Gmail alert emails, aur JSearch API (Google for Jobs).
 
 
 ---
