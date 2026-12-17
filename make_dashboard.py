@@ -253,10 +253,13 @@ render();
  const show = v => { if (typeof v !== "number") return; if (last !== null && v !== last) { el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
    last = v; el.textContent = v.toLocaleString("en-IN"); };
  const url = hit => SERVED ? `${ABACUS}/get/${NS}` : `/api/visits${hit ? "?hit=1" : ""}`;
- const get = (hit = false) => fetch(url(hit), { cache: "no-store" }).then(r => r.json()).then(d => { show(d.value); return true; })
-   .catch(() => { if (last === null) el.textContent = "–"; return false; });
- const first = !SERVED && !localStorage.getItem("jhVisited");
- get(first).then(ok => { if (ok && first) localStorage.setItem("jhVisited", "1"); });
+ let pendingHit = !SERVED && !localStorage.getItem("jhVisited");  // keep trying until this visitor is counted
+ const get = () => { const hit = pendingHit;
+   return fetch(url(hit), { cache: "no-store" }).then(r => r.json()).then(d => {
+     if (typeof d.value !== "number") throw 0; show(d.value);
+     if (hit) { pendingHit = false; localStorage.setItem("jhVisited", "1"); } })
+   .catch(() => { if (last === null) el.textContent = "–"; }); };
+ get(); setTimeout(() => { if (last === null) get(); }, 2000);
  setInterval(() => { if (!document.hidden) get(); }, 5000);
 })();
 // Inspect band: right-click, F12, DevTools aur view-source shortcuts block (sirf rokta hai, pakki suraksha nahi)
