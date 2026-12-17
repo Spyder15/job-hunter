@@ -113,12 +113,6 @@ Yeh tool jaan-boojh ke yeh kaam **nahi** karta:
 - Bina poochhe email nahi bhejta
 - Naukri, LinkedIn ya Foundit pe bot login ya scraping nahi karta. Unka data sirf unke alert emails se aata hai.
 
-## Acknowledgments
-
-- [Playwright](https://playwright.dev): form auto-fill
-- [openpyxl](https://openpyxl.readthedocs.io) and [Requests](https://requests.readthedocs.io): Excel aur APIs
-- Public job APIs: [Greenhouse](https://developers.greenhouse.io/job-board.html), [Lever](https://github.com/lever/postings-api), [Ashby](https://developers.ashbyhq.com), [Himalayas](https://himalayas.app/api), [Remotive](https://remotive.com/api-documentation), [RemoteOK](https://remoteok.com/api), [Jobicy](https://jobicy.com/jobs-rss-feed), [HN Algolia](https://hn.algolia.com/api)
-- [GitHub Actions](https://github.com/features/actions) and [Vercel](https://vercel.com): roz ka automation aur hosting
 
 ---
 
